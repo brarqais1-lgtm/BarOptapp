@@ -326,37 +326,60 @@ export function ExaminationFormPage() {
       <form onSubmit={handleSubmit} className="space-y-5">
 
         {/* ── 1. الحدة البصرية ── */}
-        <section className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
-          <h2 className="text-base font-bold text-slate-800 dark:text-white mb-5">
-            الحدة البصرية
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {/* عين يمنى */}
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="w-3 h-3 rounded-full bg-blue-600 inline-block"></span>
-                <span className="text-sm font-bold text-blue-700 dark:text-blue-400">عين يمنى (OD)</span>
-              </div>
-              {form.visualAcuityRight && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">
-                  المختار: <span className="font-bold text-blue-700 dark:text-blue-300">{form.visualAcuityRight}</span>
-                </p>
-              )}
-              <VAButtons value={form.visualAcuityRight} onChange={v => set('visualAcuityRight', v)} />
-            </div>
+        <section className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 space-y-6">
+          <h2 className="text-base font-bold text-slate-800 dark:text-white">الحدة البصرية</h2>
 
-            {/* عين يسرى */}
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="w-3 h-3 rounded-full bg-green-600 inline-block"></span>
-                <span className="text-sm font-bold text-green-700 dark:text-green-400">عين يسرى (OS)</span>
+          {/* VA قبل تصحيح */}
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400">VA قبل تصحيح</span>
+              <span className="text-xs text-slate-400">Uncorrected (UCVA)</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>
+                  <span className="text-xs font-bold text-blue-700 dark:text-blue-400">عين يمنى (OD)</span>
+                  {form.unaidedVARight && <span className="font-bold text-blue-700 dark:text-blue-300 text-xs">— {form.unaidedVARight}</span>}
+                </div>
+                <VAButtons value={form.unaidedVARight} onChange={v => set('unaidedVARight', v)} />
               </div>
-              {form.visualAcuityLeft && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">
-                  المختار: <span className="font-bold text-green-700 dark:text-green-300">{form.visualAcuityLeft}</span>
-                </p>
-              )}
-              <VAButtons value={form.visualAcuityLeft} onChange={v => set('visualAcuityLeft', v)} />
+              <div>
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-green-600 inline-block"></span>
+                  <span className="text-xs font-bold text-green-700 dark:text-green-400">عين يسرى (OS)</span>
+                  {form.unaidedVALeft && <span className="font-bold text-green-700 dark:text-green-300 text-xs">— {form.unaidedVALeft}</span>}
+                </div>
+                <VAButtons value={form.unaidedVALeft} onChange={v => set('unaidedVALeft', v)} />
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 dark:border-slate-700" />
+
+          {/* VA بعد تصحيح */}
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400">VA بعد تصحيح</span>
+              <span className="text-xs text-slate-400">Best Corrected (BCVA)</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>
+                  <span className="text-xs font-bold text-blue-700 dark:text-blue-400">عين يمنى (OD)</span>
+                  {form.bcvaRight && <span className="font-bold text-blue-700 dark:text-blue-300 text-xs">— {form.bcvaRight}</span>}
+                </div>
+                <VAButtons value={form.bcvaRight} onChange={v => set('bcvaRight', v)} />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-green-600 inline-block"></span>
+                  <span className="text-xs font-bold text-green-700 dark:text-green-400">عين يسرى (OS)</span>
+                  {form.bcvaLeft && <span className="font-bold text-green-700 dark:text-green-300 text-xs">— {form.bcvaLeft}</span>}
+                </div>
+                <VAButtons value={form.bcvaLeft} onChange={v => set('bcvaLeft', v)} />
+              </div>
             </div>
           </div>
         </section>
