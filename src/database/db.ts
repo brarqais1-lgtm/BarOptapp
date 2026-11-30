@@ -6,7 +6,7 @@ import type {
   StocktakingSession, StocktakingItem,
   Sale, SaleItem, Payment, SaleReturn, SaleReturnItem,
   Expense, Supplier, Purchase, PurchaseItem,
-  CashTransaction, Setting, AuditLog,
+  CashTransaction, Setting, AuditLog, ExaminationImage,
 } from './schema'
 
 export class BarOptDB extends Dexie {
@@ -35,6 +35,7 @@ export class BarOptDB extends Dexie {
   cashTransactions!: Table<CashTransaction>
   settings!: Table<Setting>
   auditLogs!: Table<AuditLog>
+  examinationImages!: Table<ExaminationImage>
 
   constructor() {
     super('BarOptDB')
@@ -229,6 +230,11 @@ export class BarOptDB extends Dexie {
       lensVariants: 'id, lensId, [lensId+sph+cyl], createdAt',
     })
 
+    // ── Version 12: Examination Images ───────────────────────────────────────
+    this.version(12).stores({
+      examinationImages: 'id, examinationId, capturedAt, createdAt',
+    })
+
     // ── Version 6: Inventory & Stocktaking ────────────────────────────────────
     this.version(6).stores({
       inventoryMovements:
@@ -274,5 +280,5 @@ export type {
   Sale, SaleItem, Payment, SaleReturn, SaleReturnItem,
   PaymentStatus,
   Expense, Supplier, Purchase, PurchaseItem,
-  CashTransaction, Setting, AuditLog,
+  CashTransaction, Setting, AuditLog, ExaminationImage,
 } from './schema'

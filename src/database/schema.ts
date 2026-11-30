@@ -388,6 +388,14 @@ export interface PatientSymptom extends BaseRecord {
   description?: string
 }
 
+// ── Examination Images ────────────────────────────────────────────────────────
+export interface ExaminationImage extends BaseRecord {
+  examinationId: string
+  data: Blob
+  mimeType: string
+  capturedAt: string
+}
+
 // ── Dexie table-to-type mapping ───────────────────────────────────────────────
 export interface BarOptSchema {
   patients: Patient
@@ -414,4 +422,5 @@ export interface BarOptSchema {
   cashTransactions: CashTransaction
   settings: Setting
   auditLogs: AuditLog
+  examinationImages: ExaminationImage
 }

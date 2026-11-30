@@ -7,9 +7,10 @@ import { PageSpinner } from '../../components/ui/Spinner'
 import { useToast } from '../../contexts/ToastContext'
 import { ExaminationFormSchema, type ExaminationFormValues } from './schema'
 import { createExamination, updateExamination } from './ExaminationRepository'
+import { addExamImage, getExamImages, deleteExamImage } from './ExamImageRepository'
 import { logAudit } from '../../services/audit.service'
 import { db } from '../../database/db'
-import type { Patient } from '../../database/schema'
+import type { Patient, ExaminationImage } from '../../database/schema'
 
 type ExamType = 'comprehensive' | 'distance' | 'near' | 'recheck'
 
@@ -186,6 +187,26 @@ function NumField({ value, onChange, step = '0.25', min, max, placeholder }: {
   )
 }
 
+function ExamImageThumb({ blob, onRemove }: { blob: Blob | File; onRemove: () => void }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    const u = URL.createObjectURL(blob)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [blob])
+  if (!url) return null
+  return (
+    <div className="relative group rounded-xl overflow-hidden aspect-square bg-slate-100 dark:bg-slate-900">
+      <img src={url} alt="" className="w-full h-full object-cover" />
+      <button
+        type="button"
+        onClick={onRemove}
+        className="absolute top-1 end-1 w-6 h-6 rounded-full bg-red-600 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+      >✕</button>
+    </div>
+  )
+}
+
 export function ExaminationFormPage() {
   const { id } = useParams<{ id?: string }>()
   const [searchParams] = useSearchParams()
@@ -201,14 +222,20 @@ export function ExaminationFormPage() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [pendingImages, setPendingImages] = useState<File[]>([])
+  const [existingImages, setExistingImages] = useState<ExaminationImage[]>([])
 
   useEffect(() => {
     const load = async () => {
       if (isEdit && id) {
         const exam = await db.eyeExaminations.get(id)
         if (!exam) { navigate('/examinations', { replace: true }); return }
-        const p = await db.patients.get(exam.patientId)
+        const [p, imgs] = await Promise.all([
+          db.patients.get(exam.patientId),
+          getExamImages(id, db),
+        ])
         setPatient(p ?? null)
+        setExistingImages(imgs)
         setForm({
           examinationDate: exam.examinationDate.slice(0, 10),
           examinedBy: exam.examinedBy ?? '',
@@ -253,6 +280,19 @@ export function ExaminationFormPage() {
     return false
   }
 
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    if (files.length) setPendingImages(prev => [...prev, ...files])
+    e.target.value = ''
+  }
+
+  const removePending = (i: number) => setPendingImages(prev => prev.filter((_, idx) => idx !== i))
+
+  const handleDeleteExisting = async (imgId: string) => {
+    await deleteExamImage(imgId, db)
+    setExistingImages(prev => prev.filter(img => img.id !== imgId))
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!patient) { toast(t('examinations.patientRequired'), 'error'); return }
@@ -264,11 +304,13 @@ export function ExaminationFormPage() {
         const before = await db.eyeExaminations.get(id)
         const updated = await updateExamination(id, values, db)
         await logAudit({ action: 'update', entityType: 'EyeExamination', entityId: updated.id, before, after: updated, db })
+        for (const file of pendingImages) await addExamImage(id, file, db)
         toast(t('examinations.updateSuccess'), 'success')
         navigate(`/examinations/${id}`)
       } else {
         const exam = await createExamination({ ...values, patientId: patient.id }, db)
         await logAudit({ action: 'create', entityType: 'EyeExamination', entityId: exam.id, after: exam, db })
+        for (const file of pendingImages) await addExamImage(exam.id, file, db)
         toast(t('examinations.saveSuccess'), 'success')
         navigate(`/examinations/${exam.id}`, { replace: true })
       }
@@ -507,6 +549,31 @@ export function ExaminationFormPage() {
             rows={3}
             className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
             placeholder={t('examinations.notesPlaceholder')} />
+        </section>
+
+        {/* ── 6. صور الفحص ── */}
+        <section className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
+          <h2 className="text-base font-bold text-slate-800 dark:text-white mb-4">صور الفحص</h2>
+          <div className="flex gap-3 mb-4">
+            <label className="cursor-pointer flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-sm text-slate-600 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600 transition-colors">
+              <span>📎</span> إضافة صورة
+              <input type="file" accept="image/*" multiple className="hidden" onChange={handleFileSelect} />
+            </label>
+            <label className="cursor-pointer flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-sm text-slate-600 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600 transition-colors">
+              <span>📷</span> التقاط صورة
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
+            </label>
+          </div>
+          {(existingImages.length > 0 || pendingImages.length > 0) && (
+            <div className="grid grid-cols-3 gap-2">
+              {existingImages.map(img => (
+                <ExamImageThumb key={img.id} blob={img.data} onRemove={() => handleDeleteExisting(img.id)} />
+              ))}
+              {pendingImages.map((file, i) => (
+                <ExamImageThumb key={`p-${i}`} blob={file} onRemove={() => removePending(i)} />
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Actions */}

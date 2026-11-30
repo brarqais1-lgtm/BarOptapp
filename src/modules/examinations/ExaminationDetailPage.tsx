@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/Button'
@@ -12,11 +12,53 @@ import {
   createPrescription,
   getExaminationPrescriptions,
 } from './ExaminationRepository'
+import { getExamImages, addExamImage, deleteExamImage } from './ExamImageRepository'
 import { PrescriptionFormSchema, type PrescriptionFormValues } from './schema'
 import { logAudit } from '../../services/audit.service'
 import { db } from '../../database/db'
-import type { EyeExamination, Patient, Prescription } from '../../database/schema'
+import type { EyeExamination, Patient, Prescription, ExaminationImage } from '../../database/schema'
 import i18n from 'i18next'
+
+function DetailImageThumb({ image, onView, onDelete }: { image: ExaminationImage; onView: () => void; onDelete: () => void }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    const u = URL.createObjectURL(image.data)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [image.data])
+  if (!url) return null
+  return (
+    <div className="relative group rounded-xl overflow-hidden aspect-square bg-slate-100 dark:bg-slate-900 cursor-pointer" onClick={onView}>
+      <img src={url} alt="" className="w-full h-full object-cover" />
+      <button
+        type="button"
+        onClick={e => { e.stopPropagation(); onDelete() }}
+        className="absolute top-1 end-1 w-6 h-6 rounded-full bg-red-600 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+      >✕</button>
+    </div>
+  )
+}
+
+function ImageLightbox({ image, onClose }: { image: ExaminationImage; onClose: () => void }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    const u = URL.createObjectURL(image.data)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [image.data])
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [onClose])
+  if (!url) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
+      <img src={url} alt="" className="max-w-full max-h-full rounded-2xl object-contain" onClick={e => e.stopPropagation()} />
+      <button onClick={onClose} className="absolute top-4 end-4 w-10 h-10 rounded-full bg-white/20 text-white text-xl flex items-center justify-center hover:bg-white/30">✕</button>
+    </div>
+  )
+}
 
 export function ExaminationDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -36,22 +78,26 @@ export function ExaminationDetailPage() {
   const [issueErrors, setIssueErrors] = useState<Record<string, string>>({})
   const [issueSaving, setIssueSaving] = useState(false)
   const [printRx, setPrintRx] = useState<Prescription | null>(null)
+  const [images, setImages] = useState<ExaminationImage[]>([])
+  const [lightboxImg, setLightboxImg] = useState<ExaminationImage | null>(null)
 
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!id) return
     const e = await db.eyeExaminations.get(id)
     if (!e) { navigate('/examinations', { replace: true }); return }
     setExam(e)
-    const [p, rxs] = await Promise.all([
+    const [p, rxs, imgs] = await Promise.all([
       db.patients.get(e.patientId),
       getExaminationPrescriptions(id, db),
+      getExamImages(id, db),
     ])
     setPatient(p ?? null)
     setPrescriptions(rxs)
+    setImages(imgs)
     setLoading(false)
-  }
+  }, [id, navigate])
 
-  useEffect(() => { load() }, [id])
+  useEffect(() => { load() }, [load])
 
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' })
@@ -126,6 +172,22 @@ export function ExaminationDetailPage() {
     } finally {
       setIssueSaving(false)
     }
+  }
+
+  const handleAddImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!id) return
+    const files = Array.from(e.target.files ?? [])
+    for (const file of files) {
+      const img = await addExamImage(id, file, db)
+      setImages(prev => [...prev, img])
+    }
+    e.target.value = ''
+  }
+
+  const handleDeleteImage = async (imgId: string) => {
+    await deleteExamImage(imgId, db)
+    setImages(prev => prev.filter(img => img.id !== imgId))
+    if (lightboxImg?.id === imgId) setLightboxImg(null)
   }
 
   if (loading) return <PageSpinner />
@@ -323,6 +385,39 @@ export function ExaminationDetailPage() {
           </div>
         )}
       </div>
+
+      {/* Images */}
+      <div className="no-print mt-5 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-sm font-bold text-slate-700 dark:text-slate-200">صور الفحص ({images.length})</h2>
+          {!exam.deletedAt && (
+            <div className="flex gap-2">
+              <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">
+                <span>📎</span> إضافة
+                <input type="file" accept="image/*" multiple className="hidden" onChange={handleAddImages} />
+              </label>
+              <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">
+                <span>📷</span> التقاط
+                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleAddImages} />
+              </label>
+            </div>
+          )}
+        </div>
+        {images.length === 0 ? (
+          <p className="text-sm text-slate-400 text-center py-6">لا توجد صور</p>
+        ) : (
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            {images.map(img => (
+              <DetailImageThumb key={img.id} image={img} onView={() => setLightboxImg(img)} onDelete={() => handleDeleteImage(img.id)} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Lightbox */}
+      {lightboxImg && (
+        <ImageLightbox image={lightboxImg} onClose={() => setLightboxImg(null)} />
+      )}
 
       {/* Archive confirm */}
       <ConfirmDialog
