@@ -201,7 +201,7 @@ function ExamImageThumb({ blob, onRemove }: { blob: Blob | File; onRemove: () =>
       <button
         type="button"
         onClick={onRemove}
-        className="absolute top-1 end-1 w-6 h-6 rounded-full bg-red-600 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute top-1 end-1 w-6 h-6 rounded-full bg-red-600 text-white text-xs flex items-center justify-center shadow"
       >✕</button>
     </div>
   )
