@@ -204,34 +204,54 @@ export async function confirmSale(saleId: string, db: BarOptDB = globalDb): Prom
       }
       const qtyAfter = qtyBefore - item.quantity
 
-      const movement: InventoryMovement = {
-        id: uuidv4(),
-        itemType: item.itemType,
-        itemId: item.itemId,
-        movementType: 'stock_out',
-        quantity: -item.quantity,
-        quantityBefore: qtyBefore,
-        quantityAfter: qtyAfter,
-        movementDate: sale.saleDate,
-        reason: `Sale ${sale.saleNumber}`,
-        referenceType: 'sale',
-        referenceId: saleId,
-        referenceNumber: sale.saleNumber,
-        createdAt: now,
-        updatedAt: now,
-      }
-      await db.inventoryMovements.add(movement)
+      const fmtDeg = (n: number) => (n >= 0 ? `+${n.toFixed(2)}` : n.toFixed(2))
 
       if (item.itemType === 'frame') {
+        const movement: InventoryMovement = {
+          id: uuidv4(),
+          itemType: 'frame',
+          itemId: item.itemId,
+          movementType: 'stock_out',
+          quantity: -item.quantity,
+          quantityBefore: qtyBefore,
+          quantityAfter: qtyAfter,
+          movementDate: sale.saleDate,
+          reason: `Sale ${sale.saleNumber}`,
+          referenceType: 'sale',
+          referenceId: saleId,
+          referenceNumber: sale.saleNumber,
+          createdAt: now,
+          updatedAt: now,
+        }
+        await db.inventoryMovements.add(movement)
         await db.frames.update(item.itemId, { quantity: qtyAfter, updatedAt: now })
       } else {
-        // Deduct from most-stocked variants first, then sync lens total
+        // Deduct from most-stocked variants first — create one movement per variant
         const variants = await db.lensVariants.where('lensId').equals(item.itemId).toArray()
         let remaining = item.quantity
         for (const v of variants.sort((a, b) => b.quantity - a.quantity)) {
           if (remaining <= 0) break
           const deduct = Math.min(v.quantity, remaining)
-          await db.lensVariants.update(v.id, { quantity: v.quantity - deduct, updatedAt: now })
+          const varQtyAfter = v.quantity - deduct
+          const movement: InventoryMovement = {
+            id: uuidv4(),
+            itemType: 'lens',
+            itemId: item.itemId,
+            movementType: 'stock_out',
+            quantity: -deduct,
+            quantityBefore: v.quantity,
+            quantityAfter: varQtyAfter,
+            movementDate: sale.saleDate,
+            reason: `Sale ${sale.saleNumber}`,
+            referenceType: 'sale',
+            referenceId: saleId,
+            referenceNumber: sale.saleNumber,
+            notes: `SPH ${fmtDeg(v.sph)} / CYL ${fmtDeg(v.cyl)}`,
+            createdAt: now,
+            updatedAt: now,
+          }
+          await db.inventoryMovements.add(movement)
+          await db.lensVariants.update(v.id, { quantity: varQtyAfter, updatedAt: now })
           remaining -= deduct
         }
         await db.lenses.update(item.itemId, { quantity: qtyAfter, updatedAt: now })

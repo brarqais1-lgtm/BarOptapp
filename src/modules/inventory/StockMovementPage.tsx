@@ -109,7 +109,12 @@ export function StockMovementPage() {
                         {isIn ? '▲' : '▼'} {t(`inventory.movements.${m.movementType}`, { defaultValue: m.movementType })}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400">{productNames[m.itemId] ?? m.itemId}</td>
+                    <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400">
+                      <span>{productNames[m.itemId] ?? m.itemId}</span>
+                      {m.notes && (
+                        <span className="block text-xs font-mono text-blue-600 dark:text-blue-400 mt-0.5">{m.notes}</span>
+                      )}
+                    </td>
                     <td className={`px-4 py-2.5 text-end font-mono font-medium ${isIn ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                       {isIn ? `+${m.quantity}` : m.quantity}
                     </td>
