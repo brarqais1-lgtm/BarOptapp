@@ -7,7 +7,7 @@ import { PageSpinner } from '../../components/ui/Spinner'
 import { useToast } from '../../contexts/ToastContext'
 import { ExaminationFormSchema, type ExaminationFormValues } from './schema'
 import { createExamination, updateExamination } from './ExaminationRepository'
-import { addExamImage, getExamImages, deleteExamImage } from './ExamImageRepository'
+import { compressImage, saveExamImageBlob, getExamImages, deleteExamImage } from './ExamImageRepository'
 import { logAudit } from '../../services/audit.service'
 import { db } from '../../database/db'
 import type { Patient, ExaminationImage } from '../../database/schema'
@@ -222,8 +222,9 @@ export function ExaminationFormPage() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [pendingImages, setPendingImages] = useState<File[]>([])
+  const [pendingImages, setPendingImages] = useState<Blob[]>([])
   const [existingImages, setExistingImages] = useState<ExaminationImage[]>([])
+  const [compressing, setCompressing] = useState(false)
 
   useEffect(() => {
     const load = async () => {
@@ -280,10 +281,19 @@ export function ExaminationFormPage() {
     return false
   }
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
-    if (files.length) setPendingImages(prev => [...prev, ...files])
     e.target.value = ''
+    if (!files.length) return
+    setCompressing(true)
+    try {
+      const blobs = await Promise.all(files.map(f => compressImage(f)))
+      setPendingImages(prev => [...prev, ...blobs])
+    } catch {
+      toast('فشل ضغط الصورة', 'error')
+    } finally {
+      setCompressing(false)
+    }
   }
 
   const removePending = (i: number) => setPendingImages(prev => prev.filter((_, idx) => idx !== i))
@@ -304,18 +314,20 @@ export function ExaminationFormPage() {
         const before = await db.eyeExaminations.get(id)
         const updated = await updateExamination(id, values, db)
         await logAudit({ action: 'update', entityType: 'EyeExamination', entityId: updated.id, before, after: updated, db })
-        for (const file of pendingImages) await addExamImage(id, file, db)
+        await Promise.all(pendingImages.map(blob => saveExamImageBlob(id, blob, db)))
         toast(t('examinations.updateSuccess'), 'success')
         navigate(`/examinations/${id}`)
       } else {
         const exam = await createExamination({ ...values, patientId: patient.id }, db)
         await logAudit({ action: 'create', entityType: 'EyeExamination', entityId: exam.id, after: exam, db })
-        for (const file of pendingImages) await addExamImage(exam.id, file, db)
+        await Promise.all(pendingImages.map(blob => saveExamImageBlob(exam.id, blob, db)))
         toast(t('examinations.saveSuccess'), 'success')
         navigate(`/examinations/${exam.id}`, { replace: true })
       }
     } catch (err) {
-      toast(`${t('common.error')}: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      const msg = err instanceof Error ? err.message : String(err)
+      const isQuota = msg.toLowerCase().includes('quota') || msg.toLowerCase().includes('storage')
+      toast(isQuota ? 'مساحة التخزين ممتلئة — احذف بعض الصور أو البيانات القديمة' : `${t('common.error')}: ${msg}`, 'error')
     } finally {
       setSaving(false)
     }
@@ -555,13 +567,13 @@ export function ExaminationFormPage() {
         <section className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
           <h2 className="text-base font-bold text-slate-800 dark:text-white mb-4">صور الفحص</h2>
           <div className="flex gap-3 mb-4">
-            <label className="cursor-pointer flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-sm text-slate-600 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600 transition-colors">
-              <span>📎</span> إضافة صورة
-              <input type="file" accept="image/*" multiple className="hidden" onChange={handleFileSelect} />
+            <label className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-dashed text-sm transition-colors ${compressing ? 'opacity-50 cursor-not-allowed border-slate-300 dark:border-slate-600 text-slate-400' : 'cursor-pointer border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600'}`}>
+              <span>📎</span> {compressing ? 'جاري الضغط...' : 'إضافة صورة'}
+              <input type="file" accept="image/*" multiple className="hidden" onChange={handleFileSelect} disabled={compressing} />
             </label>
-            <label className="cursor-pointer flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-sm text-slate-600 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600 transition-colors">
-              <span>📷</span> التقاط صورة
-              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} />
+            <label className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-dashed text-sm transition-colors ${compressing ? 'opacity-50 cursor-not-allowed border-slate-300 dark:border-slate-600 text-slate-400' : 'cursor-pointer border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600'}`}>
+              <span>📷</span> {compressing ? 'جاري الضغط...' : 'التقاط صورة'}
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileSelect} disabled={compressing} />
             </label>
           </div>
           {(existingImages.length > 0 || pendingImages.length > 0) && (

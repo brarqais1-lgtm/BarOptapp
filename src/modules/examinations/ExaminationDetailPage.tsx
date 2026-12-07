@@ -12,7 +12,7 @@ import {
   createPrescription,
   getExaminationPrescriptions,
 } from './ExaminationRepository'
-import { getExamImages, addExamImage, deleteExamImage } from './ExamImageRepository'
+import { getExamImages, compressImage, saveExamImageBlob, deleteExamImage } from './ExamImageRepository'
 import { PrescriptionFormSchema, type PrescriptionFormValues } from './schema'
 import { logAudit } from '../../services/audit.service'
 import { db } from '../../database/db'
@@ -177,11 +177,17 @@ export function ExaminationDetailPage() {
   const handleAddImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!id) return
     const files = Array.from(e.target.files ?? [])
-    for (const file of files) {
-      const img = await addExamImage(id, file, db)
-      setImages(prev => [...prev, img])
-    }
     e.target.value = ''
+    if (!files.length) return
+    try {
+      const blobs = await Promise.all(files.map(f => compressImage(f)))
+      const imgs = await Promise.all(blobs.map(blob => saveExamImageBlob(id, blob, db)))
+      setImages(prev => [...prev, ...imgs])
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      const isQuota = msg.toLowerCase().includes('quota') || msg.toLowerCase().includes('storage')
+      toast(isQuota ? 'مساحة التخزين ممتلئة — احذف بعض الصور أو البيانات القديمة' : `${t('common.error')}: ${msg}`, 'error')
+    }
   }
 
   const handleDeleteImage = async (imgId: string) => {

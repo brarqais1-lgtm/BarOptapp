@@ -140,7 +140,9 @@ export function PatientFormPage() {
       }
       navigate(-1)
     } catch (err) {
-      toast(`${t('common.error')}: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error')
+      const msg = err instanceof Error ? err.message : String(err)
+      const isQuota = msg.toLowerCase().includes('quota') || msg.toLowerCase().includes('storage')
+      toast(isQuota ? 'مساحة التخزين ممتلئة — احذف بعض الصور أو البيانات القديمة' : `${t('common.error')}: ${msg}`, 'error')
     } finally {
       setSaving(false)
     }

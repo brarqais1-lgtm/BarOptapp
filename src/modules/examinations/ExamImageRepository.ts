@@ -2,10 +2,10 @@ import { v4 as uuidv4 } from 'uuid'
 import type { BarOptDB } from '../../database/db'
 import type { ExaminationImage } from '../../database/schema'
 
-const MAX_DIMENSION = 1920
-const JPEG_QUALITY = 0.85
+const MAX_DIMENSION = 1280
+const JPEG_QUALITY = 0.75
 
-async function compressImage(blob: Blob): Promise<Blob> {
+export async function compressImage(blob: Blob): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob)
     const img = new Image()
@@ -43,11 +43,19 @@ export async function addExamImage(
   db: BarOptDB,
 ): Promise<ExaminationImage> {
   const compressed = await compressImage(blob)
+  return saveExamImageBlob(examinationId, compressed, db)
+}
+
+export async function saveExamImageBlob(
+  examinationId: string,
+  blob: Blob,
+  db: BarOptDB,
+): Promise<ExaminationImage> {
   const now = new Date().toISOString()
   const image: ExaminationImage = {
     id: uuidv4(),
     examinationId,
-    data: compressed,
+    data: blob,
     mimeType: 'image/jpeg',
     capturedAt: now,
     createdAt: now,
